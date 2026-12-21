@@ -2,7 +2,7 @@ name: Update snow data
 
 on:
   schedule:
-    - cron: "7,37 * * * *"   # every 30 minutes
+    - cron: "15 */2 * * *"   # backup only: cron-job.org starts it every 30 min (:00/:30); this never lines up with those
   workflow_dispatch:          # lets you run it by hand from the Actions tab
     inputs:
       test_alert:
@@ -42,5 +42,10 @@ jobs:
           git add data.json icons
           if git diff --cached --quiet; then echo "No change"; exit 0; fi
           git commit -m "Update snow data $(date -u +%Y-%m-%dT%H:%MZ)"
-          git pull --rebase --quiet || true
-          git push
+          # Save, retrying if another update saved first (our fresh data wins)
+          for i in 1 2 3; do
+            if git pull --rebase -X theirs --quiet && git push; then exit 0; fi
+            git rebase --abort 2>/dev/null || true
+            sleep 5
+          done
+          exit 1
